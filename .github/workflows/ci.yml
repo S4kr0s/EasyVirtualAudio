@@ -1,0 +1,28 @@
+# Builds and tests every push to main and every pull request on the release runner image,
+# so a compiler that crashes on the code (Xcode 26.x, release mode) shows up before a tag.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Actions minutes on private repositories are billed; skip while private.
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+      - name: Release build (app)
+        run: swift build -c release --product EasyVirtualAudio
+      - name: Release build (eva-probe)
+        run: swift build -c release --product eva-probe
+      - name: Tests
+        run: swift test
