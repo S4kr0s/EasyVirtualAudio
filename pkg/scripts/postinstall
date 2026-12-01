@@ -1,0 +1,7 @@
+#!/bin/sh
+# Driver component: the payload lands in a staging folder outside the HAL scan path, and the
+# swap moves it in only after the old driver is backed up (scripts/driver-swap.sh).
+set -eu
+STAGED="/Library/Application Support/EasyVirtualAudio/staged/EasyVirtualAudio.driver"
+"$(dirname "$0")/driver-swap.sh" install "$STAGED"
+rm -rf "/Library/Application Support/EasyVirtualAudio/staged"

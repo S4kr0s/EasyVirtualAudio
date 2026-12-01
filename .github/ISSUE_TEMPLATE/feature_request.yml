@@ -1,0 +1,11 @@
+name: Feature request
+description: Suggest an idea for EasyVirtualAudio.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The problem you want to solve, and how you would like it to work.
+    validations:
+      required: true

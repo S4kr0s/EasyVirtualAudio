@@ -1,0 +1,36 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: EasyVirtualAudio version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac
+      placeholder: "macOS 15.5, MacBook Pro M3"
+    validations:
+      required: true
+  - type: input
+    id: interface
+    attributes:
+      label: Audio interface and the app using the virtual mic
+      placeholder: "Steinberg UR22C, Discord"
+  - type: textarea
+    id: probe
+    attributes:
+      label: Diagnostics
+      description: Paste from "Copy Diagnostics" (right-click the menu bar icon, or Settings → Updates), plus any error message.
+      render: text

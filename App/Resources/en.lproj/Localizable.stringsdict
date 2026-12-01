@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%@ ms, %@ ppm, %lld resyncs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$@ ms, %2$@ ppm, %3$#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%3$lld resync</string>
+			<key>other</key>
+			<string>%3$lld resyncs</string>
+		</dict>
+	</dict>
+	<key>%lld frames</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@frames@</string>
+		<key>frames</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld frame</string>
+			<key>other</key>
+			<string>%lld frames</string>
+		</dict>
+	</dict>
+	<key>%lld frames (%@ ms)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@frames@ (%2$@ ms)</string>
+		<key>frames</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld frame</string>
+			<key>other</key>
+			<string>%lld frames</string>
+		</dict>
+	</dict>
+	<key>%lld inputs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld input</string>
+			<key>other</key>
+			<string>%lld inputs</string>
+		</dict>
+	</dict>
+	<key>%lld outputs</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld output</string>
+			<key>other</key>
+			<string>%lld outputs</string>
+		</dict>
+	</dict>
+	<key>All %lld virtual mics are in use.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>The %lld virtual mic is in use.</string>
+			<key>other</key>
+			<string>All %lld virtual mics are in use.</string>
+		</dict>
+	</dict>
+	<key>At most %lld virtual mics.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>At most %lld virtual mic.</string>
+			<key>other</key>
+			<string>At most %lld virtual mics.</string>
+		</dict>
+	</dict>
+	<key>Live — %lld mics in use</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Live — %#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld mic in use</string>
+			<key>other</key>
+			<string>%lld mics in use</string>
+		</dict>
+	</dict>
+</dict>
+</plist>
