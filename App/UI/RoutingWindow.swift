@@ -110,7 +110,7 @@ private struct MicColumnHeader: View {
             HStack(spacing: 4) {
                 // The percentage slider ends at +6 dB. Keep the full master gain range accessible.
                 // l10n: formatDB: number
-                Stepper(formatDB(master.gainDB), value: Binding(get: { master.gainDB }, set: setGain),
+                Stepper(formatDB(master.gainDB), value: Binding(get: { master.gainDB }, set: { setGain($0) }),
                         in: RoutingMatrix.minGainDB...12, step: 0.5)
                     .controlSize(.mini)
                     .font(EasyTokens.label)
