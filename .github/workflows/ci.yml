@@ -17,7 +17,7 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Toolchain
         run: xcodebuild -version && swift --version
       - name: Release build (app)
