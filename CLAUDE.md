@@ -24,3 +24,15 @@ Work is tracked in tix. Your ticket id is in your prompt.
 - Other live runs in this project: `tix peers` (tickets, branches, areas they touch). Avoid duplicate work and edits to the same files.
 - Durable project knowledge future agents need (general, not about this ticket): propose it with `tix note --project <K> "<note>"`.
 - Cloud runs only: at each milestone `tix progress <id> "<one line, e.g. 3/5 tests pass>"`; before finishing, `tix usage <id> --in <n> --out <n>`.
+
+<!-- etest:agents:begin -->
+This repo's tests run on EasyTests, the home LAN's test runner (`etest`; `etest --help`). Suites (all Mac, no trigger yet):
+  - `easyvirtualaudio.package`: `swift test` for the DAFTests package tests (Swift Testing)
+  - `easyvirtualaudio.tsan`: the same tests under ThreadSanitizer
+  - `easyvirtualaudio.driver`: `make driver-test`, the built HAL plug-in loaded in-process with a fake host
+  - `easyvirtualaudio.swap`: `make swap-test`, driver replacement and rollback on a temporary HAL folder (no install, no coreaudiod restart)
+  - `easyvirtualaudio.release`: `make release-test`, the release rehearsal (needs the Developer ID identity)
+- `etest run <suite> --wait` from your checkout runs it on the right device against your working tree (uncommitted changes included) and prints the verdict. Prefer it to running the suite by hand.
+- Exit codes: 0 pass · 1 test failure (yours to fix) · 2 infra (a device or tool problem, not your code: report it, don't change tests for it) · 3 still running after the wait (`etest wait <run>` picks it up again) · 4 over budget · 5 cancelled.
+- After a failure: `etest log <run> [test]`, fix, then `etest rerun <run> --failed --wait`. `etest history <suite> [test]` shows whether a test is flaky or was already failing on main.
+<!-- etest:agents:end -->
