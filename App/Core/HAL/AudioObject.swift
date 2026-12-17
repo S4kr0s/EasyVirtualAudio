@@ -87,15 +87,18 @@ public enum HAL {
     ) -> [T] {
         var addr = address(selector, scope)
         var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(object, &addr, 0, nil, &size) == noErr, size > 0 else {
+        let stride = MemoryLayout<T>.stride
+        guard stride > 0, AudioObjectGetPropertyDataSize(object, &addr, 0, nil, &size) == noErr,
+              Int(size) >= stride else {
             return []
         }
-        var values = [T](repeating: zero, count: Int(size) / MemoryLayout<T>.stride)
-        let status = values.withUnsafeMutableBytes { buffer in
-            AudioObjectGetPropertyData(object, &addr, 0, nil, &size, buffer.baseAddress!)
+        var values = [T](repeating: zero, count: Int(size) / stride)
+        let status = values.withUnsafeMutableBytes { buffer -> OSStatus in
+            guard let base = buffer.baseAddress else { return kAudioHardwareBadPropertySizeError }
+            return AudioObjectGetPropertyData(object, &addr, 0, nil, &size, base)
         }
         guard status == noErr else { return [] }
-        return Array(values.prefix(Int(size) / MemoryLayout<T>.stride))
+        return Array(values.prefix(Int(size) / stride))
     }
 
     public static func objectIDs(

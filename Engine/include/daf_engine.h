@@ -41,4 +41,7 @@ void daf_engine_set_test_tone(daf_engine *e, int32_t channel, double hz, float a
 void daf_engine_read_meters(daf_engine *e, float *in_peaks, uint32_t n, float *mic_peaks);
 void daf_engine_get_stats(daf_engine *e, daf_engine_stats *stats);
 
+// Switch one direction's streams off for an IOProc (shared by engine and probe recorder).
+void daf_disable_io_streams(AudioObjectID dev, AudioDeviceIOProcID proc, AudioObjectPropertyScope scope);
+
 #endif

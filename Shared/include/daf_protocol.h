@@ -53,7 +53,7 @@ enum {
     DAF_MIC_CHANNELS = 2,
     DAF_FEEDER_CHANNELS = 16, // DAF_MAX_SLOTS * DAF_MIC_CHANNELS
     DAF_SAMPLE_RATE = 48000,
-    DAF_VRING_FRAMES = 32768, // power of two, ~683 ms at 48 kHz
+    DAF_VRING_FRAMES = 16384, // power of two, ~341 ms at 48 kHz
     DAF_ZERO_TIMESTAMP_PERIOD = 16384,
     DAF_MAX_NAME_BYTES = 63,
 };

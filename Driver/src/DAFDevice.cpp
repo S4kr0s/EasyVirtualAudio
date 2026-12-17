@@ -52,7 +52,8 @@ OSStatus DAFDevice::StartIOImpl(UInt32 clientID, UInt32 startCount)
         std::lock_guard lock(runningMutex_);
         runningClients_.insert(clientID);
     }
-    if (status == kAudioHardwareNoError && startCount == 0 && role_ == DeviceRole::Feeder) {
+    if (status == kAudioHardwareNoError && startCount == 0 && role_ == DeviceRole::Feeder &&
+        state_->vring) {
         daf_vring_set_feeder_running(state_->vring, 1);
     }
     return status;
@@ -65,7 +66,7 @@ OSStatus DAFDevice::StopIOImpl(UInt32 clientID, UInt32 startCount)
         std::lock_guard lock(runningMutex_);
         runningClients_.erase(clientID);
     }
-    if (startCount == 0 && role_ == DeviceRole::Feeder) {
+    if (startCount == 0 && role_ == DeviceRole::Feeder && state_->vring) {
         daf_vring_set_feeder_running(state_->vring, 0);
     }
     return status;
@@ -102,16 +103,24 @@ OSStatus DAFDevice::DoIOOperationImpl(AudioObjectID /*streamID*/,
     void* ioMainBuffer,
     void* /*ioSecondaryBuffer*/)
 {
-    if (!ioMainBuffer || !ioCycleInfo) {
+    if (!ioMainBuffer || !ioCycleInfo || !state_->vring || ioBufferFrameSize == 0) {
         return kAudioHardwareNoError;
     }
     if (role_ == DeviceRole::Feeder && operationID == kAudioServerPlugInIOOperationWriteMix) {
-        const auto t = int64_t(std::llround(ioCycleInfo->mOutputTime.mSampleTime));
-        daf_vring_write(state_->vring, t, static_cast<const float*>(ioMainBuffer), ioBufferFrameSize);
+        const double st = ioCycleInfo->mOutputTime.mSampleTime;
+        if (std::isfinite(st)) {
+            daf_vring_write(state_->vring, int64_t(std::llround(st)),
+                static_cast<const float*>(ioMainBuffer), ioBufferFrameSize);
+        }
     } else if (role_ == DeviceRole::Mic &&
                operationID == kAudioServerPlugInIOOperationReadInput) {
-        const auto t = int64_t(std::llround(ioCycleInfo->mInputTime.mSampleTime));
-        daf_vring_read(state_->vring, slot_, t, static_cast<float*>(ioMainBuffer), ioBufferFrameSize);
+        const double st = ioCycleInfo->mInputTime.mSampleTime;
+        if (std::isfinite(st)) {
+            daf_vring_read(state_->vring, slot_, int64_t(std::llround(st)),
+                static_cast<float*>(ioMainBuffer), ioBufferFrameSize);
+        } else {
+            memset(ioMainBuffer, 0, size_t(ioBufferFrameSize) * DAF_MIC_CHANNELS * sizeof(float));
+        }
     }
     return kAudioHardwareNoError;
 }

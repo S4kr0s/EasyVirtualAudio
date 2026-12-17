@@ -59,6 +59,7 @@ public struct CoordinatorState: Equatable, Sendable {
     public var monitor = MonitorState(deviceName: nil, outputChannels: 0, active: false)
     public var transport: Transport?
     public var driver: DriverState = .missing
+    public var driverInstalled = false
     public var mics: [MicSlotState] = []
     public var sources: [AudioDevice] = []
     public var source: SourceState?
@@ -77,7 +78,7 @@ public struct CoordinatorState: Equatable, Sendable {
 /// The app's control loop. Every HAL event marks the state dirty; `reconcile` re-reads the
 /// facts (driver, devices, who is using the mics, permission, sleep) and moves the engine
 /// towards the desired state. Capture runs only while something needs it: a virtual mic in
-/// use (Discord), the "always on" setting, or visible meters.
+/// use (Discord), the "always on" setting, live monitoring, or visible meters.
 ///
 /// All mutable state is confined to `queue`.
 public final class CaptureCoordinator: @unchecked Sendable {
@@ -85,7 +86,10 @@ public final class CaptureCoordinator: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "de.sakros.EasyVirtualAudio.control", qos: .userInitiated)
     private let store: ConfigStore
+    private let saveDebounce: TimeInterval
     private var config: AppConfig
+    private var configDirty = false
+    private var saveWorkItem: DispatchWorkItem?
     private var listeners: ListenerSet?
     private var power: PowerEvents?
     private var onState: (@Sendable (CoordinatorState) -> Void)?
@@ -122,13 +126,24 @@ public final class CaptureCoordinator: @unchecked Sendable {
     private var channelNameCache: [AudioObjectID: [String]] = [:]
     private var sharedRing: SharedRing?
     private var appliedMonitor: MonitorTarget?
+    private var lastState: CoordinatorState?
 
     private static let cooldown = 5.0
     private static let backoff = [1.0, 2.0, 5.0]
 
-    public init(store: ConfigStore = ConfigStore()) {
+    public init(store: ConfigStore = ConfigStore(), saveDebounce: TimeInterval = 0.4) {
         self.store = store
+        self.saveDebounce = max(0, saveDebounce)
         config = store.load()
+    }
+
+    deinit {
+        pending?.cancel()
+        saveWorkItem?.cancel()
+        flushLocked()
+        listeners?.removeAll()
+        stopEngine()
+        sharedRing = nil
     }
 
     public func start(onState: @escaping @Sendable (CoordinatorState) -> Void) {
@@ -147,51 +162,35 @@ public final class CaptureCoordinator: @unchecked Sendable {
         }
     }
 
+    /// Flushes any pending debounced config write synchronously (called on app quit).
+    public func flush() {
+        queue.sync { self.flushLocked() }
+    }
+
     // MARK: - Intents (any thread)
 
-    public func refresh() {
-        queue.async { self.reconcile() }
-    }
+    public func refresh() { queue.async { self.reconcile() } }
 
-    public func setSource(uid: String) {
+    private func updateConfig(reconcile: Bool = true, push: Bool = false,
+                              _ edit: @escaping @Sendable (inout AppConfig) -> Void) {
         queue.async {
-            self.config.sourceUID = uid
-            self.store.save(self.config)
-            self.reconcile()
+            let before = self.config
+            edit(&self.config)
+            if self.config != before { self.markConfigDirty() }
+            if push { self.pushParams() }
+            if reconcile { self.reconcile() } else { self.publish() }
         }
     }
+
+    public func setSource(uid: String) { updateConfig { $0.sourceUID = uid } }
+    public func setAlwaysOn(_ on: Bool) { updateConfig { $0.alwaysOn = on } }
+    public func setLiveMetersWhenIdle(_ on: Bool) { updateConfig { $0.liveMetersWhenIdle = on } }
+    public func setFeederBufferFrames(_ frames: Int) { updateConfig { $0.feederBufferFrames = frames } }
 
     public func updateRouting(_ matrix: RoutingMatrix) {
-        queue.async {
-            guard let uid = self.config.sourceUID else { return }
-            self.config.routing[uid] = matrix
-            self.store.save(self.config)
-            self.pushParams()
-            self.publish()
-        }
-    }
-
-    public func setAlwaysOn(_ on: Bool) {
-        queue.async {
-            self.config.alwaysOn = on
-            self.store.save(self.config)
-            self.reconcile()
-        }
-    }
-
-    public func setLiveMetersWhenIdle(_ on: Bool) {
-        queue.async {
-            self.config.liveMetersWhenIdle = on
-            self.store.save(self.config)
-            self.reconcile()
-        }
-    }
-
-    public func setFeederBufferFrames(_ frames: Int) {
-        queue.async {
-            self.config.feederBufferFrames = frames
-            self.store.save(self.config)
-            self.reconcile()
+        updateConfig(reconcile: false, push: true) { config in
+            guard let uid = config.sourceUID else { return }
+            config.routing[uid] = matrix
         }
     }
 
@@ -204,39 +203,27 @@ public final class CaptureCoordinator: @unchecked Sendable {
     }
 
     public func setMonitored(slot: Int, _ on: Bool) {
-        queue.async {
-            var slots = Set(self.config.monitoredSlots)
+        updateConfig(reconcile: true, push: true) { config in
+            var slots = Set(config.monitoredSlots)
             if on { slots.insert(slot) } else { slots.remove(slot) }
-            self.config.monitoredSlots = slots.sorted()
-            self.store.save(self.config)
-            self.pushParams()
-            self.reconcile()
+            config.monitoredSlots = slots.sorted()
         }
     }
 
     public func setMonitorDevice(uid: String?) {
-        queue.async {
-            self.config.monitorDeviceUID = uid
-            self.config.monitorChannelOffset = 0
-            self.store.save(self.config)
-            self.reconcile()
+        updateConfig { config in
+            config.monitorDeviceUID = uid
+            config.monitorChannelOffset = 0
         }
     }
 
     public func setMonitorChannelOffset(_ offset: Int) {
-        queue.async {
-            self.config.monitorChannelOffset = max(0, offset)
-            self.store.save(self.config)
-            self.reconcile()
-        }
+        updateConfig { $0.monitorChannelOffset = max(0, offset) }
     }
 
     public func setMonitorGain(dB: Double) {
-        queue.async {
-            self.config.monitorGainDB = min(max(dB, RoutingMatrix.minGainDB), 12)
-            self.store.save(self.config)
-            self.pushParams()
-            self.publish()
+        updateConfig(reconcile: false, push: true) {
+            $0.monitorGainDB = min(max(dB, RoutingMatrix.minGainDB), 12)
         }
     }
 
@@ -271,10 +258,11 @@ public final class CaptureCoordinator: @unchecked Sendable {
     public func removeMic(slot: Int) {
         queue.async {
             self.writeMics(self.micSlots.filter { $0.slot != slot })
+            let before = self.config
             for uid in self.config.routing.keys {
                 self.config.routing[uid]?.clearSlot(slot)
             }
-            self.store.save(self.config)
+            if self.config != before { self.markConfigDirty() }
         }
     }
 
@@ -285,14 +273,34 @@ public final class CaptureCoordinator: @unchecked Sendable {
         }
     }
 
+    // MARK: - Persistence (debounced + dirty-checked)
+
+    private func markConfigDirty() {
+        configDirty = true
+        saveWorkItem?.cancel()
+        if saveDebounce <= 0 {
+            flushLocked()
+            return
+        }
+        let item = DispatchWorkItem { [weak self] in self?.flushLocked() }
+        saveWorkItem = item
+        queue.asyncAfter(deadline: .now() + saveDebounce, execute: item)
+    }
+
+    private func flushLocked() {
+        saveWorkItem?.cancel()
+        saveWorkItem = nil
+        guard configDirty else { return }
+        configDirty = false
+        store.save(config)
+    }
+
     // MARK: - Events
 
     private func handleListener(_ key: ListenerSet.Key) {
         if key.object == HAL.system && key.selector == kAudioHardwarePropertyServiceRestarted {
             // coreaudiod restarted (e.g. driver installed): every object ID is stale.
-            stopEngine()
-            phase = .stopped
-            sharedRing = nil // the new driver instance creates a new segment
+            releaseSharedRing(stopAll: true)
             appliedMonitor = nil
             listeners?.forgetAll()
             channelNameCache.removeAll()
@@ -305,6 +313,7 @@ public final class CaptureCoordinator: @unchecked Sendable {
     private func setAsleep(_ value: Bool) {
         asleep = value
         if value {
+            flushLocked()
             reconcile()
         } else {
             schedule(after: 1.0) // let devices come back first
@@ -345,9 +354,9 @@ public final class CaptureCoordinator: @unchecked Sendable {
 
     // MARK: - Reconcile
 
-    private func driverState(plugin: AudioObjectID?) -> DriverState {
-        guard let plugin else { return .missing }
-        guard let v = DriverClient.version(plugin: plugin) else { return .incompatible(installed: "unknown") }
+    private func driverState(plugin: AudioObjectID?, version: DriverVersion?) -> DriverState {
+        guard plugin != nil else { return .missing }
+        guard let v = version else { return .incompatible(installed: "unknown") }
         if v.protocolVersion != DriverClient.protocolVersion { return .incompatible(installed: v.version) }
         if let embedded = DriverInstaller.embeddedBuildID, embedded != v.build {
             return .outdated(installed: v.version)
@@ -355,34 +364,56 @@ public final class CaptureCoordinator: @unchecked Sendable {
         return .ok(version: v.version)
     }
 
+    private func releaseSharedRing(stopAll: Bool = false) {
+        if stopAll {
+            stopEngine()
+            phase = .stopped
+        } else if case .shared = session?.sink {
+            stopEngine() // never unmap a ring while the capture IOProc still writes to it
+            phase = .stopped
+        }
+        sharedRing = nil
+    }
+
     private func reconcile() {
         pending?.cancel()
         pending = nil
 
-        // ---- facts
+        // ---- facts (single HAL enumeration + single version query)
         let plugin = DriverClient.pluginID()
-        let driver = driverState(plugin: plugin)
         let version = plugin.flatMap { DriverClient.version(plugin: $0) }
+        let driver = driverState(plugin: plugin, version: version)
+        let driverInstalled = DriverInstaller.isInstalled
         micSlots = plugin.map { DriverClient.config(plugin: $0) } ?? []
-        let runtime = plugin.flatMap { DriverClient.status(plugin: $0) }
         let feederID = DriverClient.feederDeviceID()
-        let sources = DeviceCatalog.sourceCandidates()
+        let allDevices = DeviceCatalog.devices()
+        let devicesByUID = Dictionary(uniqueKeysWithValues: allDevices.map { ($0.uid, $0) })
+        let activeIDs = Set(allDevices.map(\.id))
+        channelNameCache = channelNameCache.filter { activeIDs.contains($0.key) }
+
+        let sources = DeviceCatalog.sourceCandidates(in: allDevices)
+        let outputs = DeviceCatalog.outputCandidates(in: allDevices)
 
         if config.sourceUID == nil, let preferred = DeviceCatalog.preferredSource(in: sources) {
             config.sourceUID = preferred.uid
-            store.save(config)
+            markConfigDirty()
         }
         let sourceUID = config.sourceUID
         let sourceDevice = sources.first { $0.uid == sourceUID }
         inputCount = min(sourceDevice?.inputChannels ?? 0, Int(DAF_MAX_INPUTS))
 
-        var mics: [MicSlotState] = []
+        // Only query driver status IPC when at least one mic is actively running (to show client app names).
+        var micRunningFlags: [(MicSlotConfig, AudioObjectID?, Bool)] = []
+        micRunningFlags.reserveCapacity(micSlots.count)
         for mic in micSlots {
-            let id = DriverClient.micDeviceID(slot: mic.slot)
+            let id = devicesByUID[mic.uid]?.id ?? DriverClient.micDeviceID(slot: mic.slot)
+            micRunningFlags.append((mic, id, id.map(AudioDevice.isRunningSomewhere) ?? false))
+        }
+        let anyMicInUse = micRunningFlags.contains { $0.2 }
+        let runtime = anyMicInUse ? plugin.flatMap { DriverClient.status(plugin: $0) } : nil
+        let mics: [MicSlotState] = micRunningFlags.map { mic, id, inUse in
             let clients = runtime?.mics.first { $0.slot == mic.slot }?.clientBundleIDs ?? []
-            mics.append(MicSlotState(
-                slot: mic.slot, name: mic.name, deviceID: id,
-                inUse: id.map(AudioDevice.isRunningSomewhere) ?? false, clients: clients))
+            return MicSlotState(slot: mic.slot, name: mic.name, deviceID: id, inUse: inUse, clients: clients)
         }
 
         // New mics (or a new source) get default routing once.
@@ -390,7 +421,7 @@ public final class CaptureCoordinator: @unchecked Sendable {
             var matrix = config.matrix(for: uid)
             if matrix.ensureDefaults(slots: micSlots.map(\.slot), inputCount: inputCount) {
                 config.routing[uid] = matrix
-                store.save(config)
+                markConfigDirty()
             }
         }
 
@@ -399,24 +430,20 @@ public final class CaptureCoordinator: @unchecked Sendable {
         var sink: Session.Sink?
         if let version, version.supportsSharedMemory, let generation = version.shmGeneration {
             if sharedRing?.generation != generation {
-                if case .shared = session?.sink {
-                    stopEngine() // never write into a ring the driver no longer reads
-                    phase = .stopped
-                }
+                releaseSharedRing()
                 sharedRing = SharedRing()
             }
             if let ring = sharedRing, ring.generation == generation {
                 sink = .shared(generation: generation)
             }
-        } else {
-            sharedRing = nil
+        } else if sharedRing != nil {
+            releaseSharedRing()
         }
         if sink == nil, let feederID {
             sink = .feeder(feederID, bufferFrames: config.feederBufferFrames)
         }
 
         // ---- monitor output
-        let outputs = DeviceCatalog.devices().filter { $0.outputChannels > 0 && !$0.isOurs && $0.isAlive }
         let defaultOutputID = try? HAL.get(HAL.system, kAudioHardwarePropertyDefaultOutputDevice, initial: AudioObjectID(0))
         let defaultOutput = outputs.first { $0.id == defaultOutputID }
         let monitorDevice = config.monitorDeviceUID.flatMap { uid in outputs.first { $0.uid == uid } }
@@ -427,7 +454,6 @@ public final class CaptureCoordinator: @unchecked Sendable {
             monitorTarget = MonitorTarget(device: dev.id, channel: channel, rate: dev.nominalRate)
         }
 
-        let anyMicInUse = mics.contains { $0.inUse }
         let demand = config.alwaysOn || anyMicInUse || (metersVisible && config.liveMetersWhenIdle)
             || monitorTarget != nil
         let canRun = driver.isUsable && sink != nil && sourceDevice != nil
@@ -469,9 +495,7 @@ public final class CaptureCoordinator: @unchecked Sendable {
             }
         case .stopped, .failed:
             guard demand, let desired else {
-                if case .failed = phase, !demand {
-                    phase = .stopped
-                }
+                if case .failed = phase, !demand { phase = .stopped }
                 break
             }
             if let retryAt, now < retryAt {
@@ -530,7 +554,7 @@ public final class CaptureCoordinator: @unchecked Sendable {
                 channelNameCache[dev.id] = names
                 if config.sourceName != dev.name {
                     config.sourceName = dev.name
-                    store.save(config)
+                    markConfigDirty()
                 }
                 sourceState = SourceState(
                     uid: uid, name: dev.name, connected: true, channelNames: names, sampleRate: dev.nominalRate)
@@ -552,6 +576,7 @@ public final class CaptureCoordinator: @unchecked Sendable {
             s.transport = .feeder
         }
         s.driver = driver
+        s.driverInstalled = driverInstalled
         s.mics = mics
         s.sources = sources
         s.source = sourceState
@@ -564,8 +589,6 @@ public final class CaptureCoordinator: @unchecked Sendable {
         lastState = s
         onState?(s)
     }
-
-    private var lastState: CoordinatorState?
 
     /// Re-sends the last state with the current config (after a routing edit).
     private func publish() {
@@ -611,9 +634,10 @@ public final class CaptureCoordinator: @unchecked Sendable {
             session = nil
             failures += 1
             let delay = Self.backoff[min(failures - 1, Self.backoff.count - 1)]
-            retryAt = .now() + delay
+            let nextRetry = DispatchTime.now() + delay
+            retryAt = nextRetry
             phase = .failed(String(localized: "Couldn't start audio: \(userFacingDetail(error))"))
-            scheduleAt(retryAt!)
+            scheduleAt(nextRetry)
         }
     }
 

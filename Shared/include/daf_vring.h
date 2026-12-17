@@ -32,6 +32,9 @@ void daf_vring_destroy(daf_vring *r);
 
 // Realtime writer (single feeder IO thread). `interleaved` holds DAF_FEEDER_CHANNELS floats per frame.
 DAF_RT void daf_vring_write(daf_vring *r, int64_t sample_time, const float *interleaved, uint32_t frames);
+// Variant that only writes slots whose bit is set in `slot_mask`; unmasked slots read as silence.
+DAF_RT void daf_vring_write_masked(daf_vring *r, int64_t sample_time, const float *interleaved,
+                                   uint32_t frames, uint8_t slot_mask);
 
 // Realtime reader (any number of mic IO threads). Writes DAF_MIC_CHANNELS floats per frame;
 // frames that were not written for exactly that sample time come out as silence.

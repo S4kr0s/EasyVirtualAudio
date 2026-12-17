@@ -36,17 +36,22 @@ public struct DriverVersion: Equatable, Sendable {
 /// audio output IOProc, so screen capture (which records what apps play) never sees the mics.
 public final class SharedRing: @unchecked Sendable {
     private var mapping = daf_shm_mapping()
+    public let vring: OpaquePointer
     public let generation: UInt64
     public let anchorHost: UInt64
     public let ticksPerFrame: Double
 
-    /// Opaque `daf_vring *` for the engine. Valid while this object is alive.
-    public var vring: OpaquePointer { daf_shm_vring(&mapping) }
-
     public init?() {
         var m = daf_shm_mapping()
-        guard daf_shm_open(&m) == 0, let header = daf_shm_header_of(&m)?.pointee else { return nil }
+        guard daf_shm_open(&m) == 0,
+              let header = daf_shm_header_of(&m)?.pointee,
+              let ring = daf_shm_vring(&m)
+        else {
+            daf_shm_unmap(&m)
+            return nil
+        }
         mapping = m
+        vring = ring
         generation = header.generation
         anchorHost = header.anchor_host
         ticksPerFrame = header.ticks_per_frame

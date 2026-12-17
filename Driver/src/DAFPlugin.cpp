@@ -7,32 +7,29 @@
 #include <vector>
 
 namespace daf {
-
 namespace {
 
 std::string InfoString(CFBundleRef bundle, CFStringRef key)
 {
-    if (!bundle) {
-        return "";
-    }
-    CFTypeRef value = CFBundleGetValueForInfoDictionaryKey(bundle, key);
-    return StringFromCF((CFStringRef)value).value_or("");
+    if (!bundle) return "";
+    return StringFromCF((CFStringRef)CFBundleGetValueForInfoDictionaryKey(bundle, key)).value_or("");
+}
+
+CFMutableDictionaryRef NewDict()
+{
+    return CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
 }
 
 } // namespace
 
-DAFPlugin::DAFPlugin(std::shared_ptr<const aspl::Context> context,
-    std::shared_ptr<SharedState> state)
-    : aspl::Plugin(std::move(context),
-          aspl::PluginParameters{.Manufacturer = DAF_MANUFACTURER, .ResourceBundlePath = ""})
+DAFPlugin::DAFPlugin(std::shared_ptr<const aspl::Context> context, std::shared_ptr<SharedState> state)
+    : aspl::Plugin(std::move(context), aspl::PluginParameters{.Manufacturer = DAF_MANUFACTURER, .ResourceBundlePath = ""})
     , state_(std::move(state))
 {
     queue_ = dispatch_queue_create("de.sakros.EasyVirtualAudio.driver.config", DISPATCH_QUEUE_SERIAL);
-
     RegisterCustomProperty(
         DAF_PROP_CONFIG,
         std::function<CFPropertyListRef()>([this] { return CopyConfigProperty(); }),
-        // Never called: SetPropertyData intercepts this selector to validate and report errors.
         std::function<void(CFPropertyListRef)>([](CFPropertyListRef) {}));
     RegisterCustomProperty(DAF_PROP_VERSION, [this] { return CopyVersionProperty(); });
     RegisterCustomProperty(DAF_PROP_STATUS, [this] { return CopyStatusProperty(); });
@@ -40,20 +37,14 @@ DAFPlugin::DAFPlugin(std::shared_ptr<const aspl::Context> context,
 
 DAFPlugin::~DAFPlugin()
 {
-    if (queue_) {
-        dispatch_release(queue_);
-    }
+    if (queue_) dispatch_release(queue_);
 }
 
 Config DAFPlugin::LoadStoredConfig() const
 {
-    if (!storage_) {
-        return DefaultConfig();
-    }
+    if (!storage_) return DefaultConfig();
     auto [plist, ok] = storage_->ReadCustom(DAF_STORAGE_CONFIG_KEY);
-    if (!ok || !plist) {
-        return DefaultConfig();
-    }
+    if (!ok || !plist) return DefaultConfig();
     std::string error;
     auto config = ParseConfig(plist, &error);
     CFRelease(plist);
@@ -67,67 +58,48 @@ Config DAFPlugin::LoadStoredConfig() const
 void DAFPlugin::Start(std::shared_ptr<aspl::Storage> storage)
 {
     storage_ = std::move(storage);
-
+    if (CFBundleRef bundle = CFBundleGetBundleWithIdentifier(CFSTR(DAF_DRIVER_BUNDLE_ID))) {
+        bundleVersion_ = InfoString(bundle, CFSTR("CFBundleShortVersionString"));
+        bundleBuild_ = InfoString(bundle, CFSTR(DAF_INFO_BUILD_ID_KEY));
+    }
     {
         std::lock_guard lock(devicesMutex_);
         feeder_ = CreateFeederDevice(GetContext(), state_);
     }
     AddDevice(feeder_);
-
     {
         std::lock_guard lock(configMutex_);
         desired_ = LoadStoredConfig();
     }
-    // Synchronous so the mics exist as soon as the driver has loaded; on the config queue so it
-    // can never interleave with an apply triggered by a property write.
-    dispatch_sync(queue_, ^{
-        ApplyDesiredConfig();
-    });
+    dispatch_sync(queue_, ^{ ApplyDesiredConfig(); });
     DAF_LOG("driver started");
 }
 
-OSStatus DAFPlugin::SetPropertyData(AudioObjectID objectID,
-    pid_t clientPID,
-    const AudioObjectPropertyAddress* address,
-    UInt32 qualifierDataSize,
-    const void* qualifierData,
-    UInt32 inDataSize,
-    const void* inData)
+OSStatus DAFPlugin::SetPropertyData(AudioObjectID objectID, pid_t clientPID, const AudioObjectPropertyAddress* address,
+    UInt32 qualifierDataSize, const void* qualifierData, UInt32 inDataSize, const void* inData)
 {
     if (objectID != GetID() || !address || address->mSelector != DAF_PROP_CONFIG) {
-        return aspl::Plugin::SetPropertyData(objectID,
-            clientPID,
-            address,
-            qualifierDataSize,
-            qualifierData,
-            inDataSize,
-            inData);
+        return aspl::Plugin::SetPropertyData(
+            objectID, clientPID, address, qualifierDataSize, qualifierData, inDataSize, inData);
     }
-
-    if (!inData || inDataSize != sizeof(CFPropertyListRef)) {
-        return kAudioHardwareBadPropertySizeError;
-    }
+    if (!inData || inDataSize != sizeof(CFPropertyListRef)) return kAudioHardwareBadPropertySizeError;
     std::string error;
     auto config = ParseConfig(*static_cast<const CFPropertyListRef*>(inData), &error);
     if (!config) {
         DAF_LOG_ERROR("rejected config from pid %d: %{public}s", int(clientPID), error.c_str());
         return kAudioHardwareIllegalOperationError;
     }
-
     {
         std::lock_guard lock(configMutex_);
         desired_ = std::move(*config);
     }
-    // Never add/remove devices from inside a HAL property call.
     ScheduleApply();
     return kAudioHardwareNoError;
 }
 
 void DAFPlugin::ScheduleApply()
 {
-    dispatch_async(queue_, ^{
-        ApplyDesiredConfig();
-    });
+    dispatch_async(queue_, ^{ ApplyDesiredConfig(); });
 }
 
 void DAFPlugin::ApplyDesiredConfig()
@@ -136,15 +108,11 @@ void DAFPlugin::ApplyDesiredConfig()
     {
         std::lock_guard lock(configMutex_);
         desired = desired_;
-        if (desired == applied_) {
-            return;
-        }
+        if (desired == applied_) return;
     }
 
-    std::vector<std::shared_ptr<DAFDevice>> toRemove;
+    std::vector<std::shared_ptr<DAFDevice>> toRemove, toAdd;
     std::vector<std::pair<std::shared_ptr<DAFDevice>, std::string>> toRename;
-    std::vector<std::shared_ptr<DAFDevice>> toAdd;
-
     {
         std::lock_guard lock(devicesMutex_);
         for (auto it = mics_.begin(); it != mics_.end();) {
@@ -158,8 +126,7 @@ void DAFPlugin::ApplyDesiredConfig()
             }
         }
         for (const auto& mic : desired) {
-            auto it = mics_.find(mic.slot);
-            if (it != mics_.end()) {
+            if (auto it = mics_.find(mic.slot); it != mics_.end()) {
                 toRename.emplace_back(it->second, mic.name);
             } else {
                 auto device = CreateMicDevice(GetContext(), state_, mic.slot, mic.name);
@@ -169,30 +136,19 @@ void DAFPlugin::ApplyDesiredConfig()
         }
     }
 
-    // Plug-in calls happen outside our locks: they call into the host.
-    for (auto& device : toRemove) {
-        RemoveDevice(device);
-    }
-    for (auto& [device, name] : toRename) {
-        device->SetNameAndNotify(name);
-    }
-    for (auto& device : toAdd) {
-        AddDevice(device);
-    }
+    for (auto& device : toRemove) RemoveDevice(device);
+    for (auto& [device, name] : toRename) device->SetNameAndNotify(name);
+    for (auto& device : toAdd) AddDevice(device);
 
     {
         std::lock_guard lock(configMutex_);
         applied_ = desired;
     }
-
     if (storage_) {
         CFDictionaryRef plist = CreateConfigPlist(desired);
-        if (!storage_->WriteCustom(DAF_STORAGE_CONFIG_KEY, plist)) {
-            DAF_LOG_ERROR("failed to persist config");
-        }
+        if (!storage_->WriteCustom(DAF_STORAGE_CONFIG_KEY, plist)) DAF_LOG_ERROR("failed to persist config");
         CFRelease(plist);
     }
-
     NotifyPropertyChanged(DAF_PROP_CONFIG);
     DAF_LOG("config applied: %zu mics (-%zu +%zu)", desired.size(), toRemove.size(), toAdd.size());
 }
@@ -205,17 +161,14 @@ CFPropertyListRef DAFPlugin::CopyConfigProperty() const
 
 CFPropertyListRef DAFPlugin::CopyVersionProperty() const
 {
-    CFBundleRef bundle = CFBundleGetBundleWithIdentifier(CFSTR(DAF_DRIVER_BUNDLE_ID));
-    CFMutableDictionaryRef dict = CFDictionaryCreateMutable(
-        nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFMutableDictionaryRef dict = NewDict();
     DictSetInt(dict, DAF_KEY_PROTOCOL, DAF_PROTOCOL_VERSION);
-    DictSetString(dict, DAF_KEY_VERSION, InfoString(bundle, CFSTR("CFBundleShortVersionString")));
-    DictSetString(dict, DAF_KEY_BUILD, InfoString(bundle, CFSTR(DAF_INFO_BUILD_ID_KEY)));
+    DictSetString(dict, DAF_KEY_VERSION, bundleVersion_);
+    DictSetString(dict, DAF_KEY_BUILD, bundleBuild_);
     const bool shm = state_->shm.base != nullptr;
     DictSetString(dict, DAF_KEY_TRANSPORT, shm ? DAF_TRANSPORT_SHM : DAF_TRANSPORT_FEEDER);
     if (shm) {
         DictSetString(dict, DAF_KEY_SHM_NAME, daf_shm_name());
-        // As a string: CFNumber has no unsigned 64-bit type.
         DictSetString(dict, DAF_KEY_SHM_GENERATION, std::to_string(state_->shmGeneration));
     }
     return dict;
@@ -224,7 +177,7 @@ CFPropertyListRef DAFPlugin::CopyVersionProperty() const
 CFPropertyListRef DAFPlugin::CopyStatusProperty() const
 {
     daf_vring_stats stats = {};
-    daf_vring_get_stats(state_->vring, &stats);
+    if (state_->vring) daf_vring_get_stats(state_->vring, &stats);
 
     std::map<uint32_t, std::shared_ptr<DAFDevice>> mics;
     {
@@ -234,46 +187,34 @@ CFPropertyListRef DAFPlugin::CopyStatusProperty() const
 
     CFMutableArrayRef micArray = CFArrayCreateMutable(nullptr, 0, &kCFTypeArrayCallBacks);
     for (const auto& [slot, device] : mics) {
-        CFMutableDictionaryRef entry = CFDictionaryCreateMutable(
-            nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        if (slot >= DAF_MAX_SLOTS) continue;
+        CFMutableDictionaryRef entry = NewDict();
         DictSetInt(entry, DAF_KEY_SLOT, slot);
         DictSetBool(entry, DAF_KEY_RUNNING, device->GetIsRunning());
         DictSetInt(entry, DAF_KEY_READ_FRAMES, int64_t(stats.read_frames[slot]));
         DictSetInt(entry, DAF_KEY_GAP_FRAMES, int64_t(stats.gap_frames[slot]));
-        DictSetInt(entry,
-            DAF_KEY_GAP_FRAMES_WHILE_FEEDING,
-            int64_t(stats.gap_frames_while_feeding[slot]));
+        DictSetInt(entry, DAF_KEY_GAP_FRAMES_WHILE_FEEDING, int64_t(stats.gap_frames_while_feeding[slot]));
 
         CFMutableArrayRef clients = CFArrayCreateMutable(nullptr, 0, &kCFTypeArrayCallBacks);
         const auto running = device->GetRunningClientIDs();
         for (const auto& client : device->GetClients()) {
-            if (!running.count(client->GetClientID())) {
-                continue;
-            }
-            CFMutableDictionaryRef c = CFDictionaryCreateMutable(
-                nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+            if (!running.count(client->GetClientID())) continue;
+            CFMutableDictionaryRef c = NewDict();
             DictSetInt(c, DAF_KEY_PID, client->GetProcessID());
             DictSetString(c, DAF_KEY_BUNDLE_ID, client->GetBundleID());
             CFArrayAppendValue(clients, c);
             CFRelease(c);
         }
-        CFStringRef clientsKey =
-            CFStringCreateWithCString(nullptr, DAF_KEY_CLIENTS, kCFStringEncodingUTF8);
-        CFDictionarySetValue(entry, clientsKey, clients);
-        CFRelease(clientsKey);
+        DictSetValue(entry, DAF_KEY_CLIENTS, clients);
         CFRelease(clients);
-
         CFArrayAppendValue(micArray, entry);
         CFRelease(entry);
     }
 
-    CFMutableDictionaryRef dict = CFDictionaryCreateMutable(
-        nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFMutableDictionaryRef dict = NewDict();
     DictSetBool(dict, DAF_KEY_FEEDER_RUNNING, stats.feeder_running != 0);
     DictSetInt(dict, DAF_KEY_FRAMES_WRITTEN, int64_t(stats.frames_written));
-    CFStringRef micsKey = CFStringCreateWithCString(nullptr, DAF_KEY_MICS, kCFStringEncodingUTF8);
-    CFDictionarySetValue(dict, micsKey, micArray);
-    CFRelease(micsKey);
+    DictSetValue(dict, DAF_KEY_MICS, micArray);
     CFRelease(micArray);
     return dict;
 }

@@ -34,6 +34,7 @@ CFDictionaryRef CreateConfigPlist(const Config& config);
 
 std::optional<std::string> StringFromCF(CFStringRef value);
 CFStringRef CreateCFString(const std::string& value);
+void DictSetValue(CFMutableDictionaryRef dict, const char* key, CFTypeRef value);
 void DictSetString(CFMutableDictionaryRef dict, const char* key, const std::string& value);
 void DictSetInt(CFMutableDictionaryRef dict, const char* key, int64_t value);
 void DictSetBool(CFMutableDictionaryRef dict, const char* key, bool value);

@@ -58,6 +58,9 @@ private:
     mutable std::mutex devicesMutex_;
     std::shared_ptr<DAFDevice> feeder_;
     std::map<uint32_t, std::shared_ptr<DAFDevice>> mics_;
+
+    std::string bundleVersion_;
+    std::string bundleBuild_;
 };
 
 } // namespace daf

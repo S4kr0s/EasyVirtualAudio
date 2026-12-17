@@ -22,5 +22,5 @@ public enum Permissions {
     }
 
     public static let privacySettingsURL =
-        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
 }

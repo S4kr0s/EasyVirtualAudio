@@ -66,6 +66,9 @@ std::shared_ptr<aspl::Driver> CreateDriver()
     } else {
         DAF_LOG_ERROR("shared memory unavailable (errno %d), using the feeder device", err);
         state->vring = daf_vring_create();
+        if (!state->vring) {
+            DAF_LOG_ERROR("failed to allocate loopback ring");
+        }
     }
 
     auto plugin = std::make_shared<daf::DAFPlugin>(context, state);

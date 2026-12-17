@@ -1,5 +1,6 @@
 import CoreAudio
 import DAFEngine
+import DAFProbe
 import Foundation
 import Testing
 

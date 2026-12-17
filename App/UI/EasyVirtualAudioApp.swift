@@ -66,7 +66,6 @@ private final class StatusItemController: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        _ = AppInfo.updater // starts Sparkle's scheduled checks (release builds only)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         self.item = item
         item.button?.target = self
@@ -75,6 +74,15 @@ private final class StatusItemController: NSObject, NSApplicationDelegate {
         panel.onClose = { AppModel.shared.surface("panel", visible: false) }
         panel.onSettings = { [weak self] in self?.open("settings") }
         updateSymbol()
+        // Defer Sparkle startup off the synchronous launch path; Settings/menu still load it on demand.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            _ = AppInfo.updater
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        AppModel.shared.coordinator.flush()
     }
 
     private func updateSymbol() {

@@ -17,6 +17,7 @@
 import CoreAudio
 import DAFCore
 import DAFEngine
+import DAFProbe
 import DAFShared
 import Foundation
 
@@ -199,8 +200,9 @@ func loopback() throws {
                 }
                 guard start < n else { continue }
                 buffer.withUnsafeBufferPointer { b in
+                    guard let base = b.baseAddress else { return }
                     for side in 0..<2 {
-                        daf_tone_check_feed(&probes[i].checks[side], b.baseAddress! + start * 2 + side, UInt32(n - start), 2)
+                        daf_tone_check_feed(&probes[i].checks[side], base + start * 2 + side, UInt32(n - start), 2)
                     }
                 }
             }
@@ -299,7 +301,8 @@ func toneCheck(_ spec: String) throws {
             skip -= first
             if first < n {
                 buffer.withUnsafeBufferPointer { b in
-                    daf_tone_check_feed(&check, b.baseAddress! + first * channels + channel, UInt32(n - first), UInt32(channels))
+                    guard let base = b.baseAddress else { return }
+                    daf_tone_check_feed(&check, base + first * channels + channel, UInt32(n - first), UInt32(channels))
                 }
             }
         }

@@ -140,26 +140,38 @@ public struct AppConfig: Codable, Equatable, Sendable {
     }
 }
 
-/// JSON in UserDefaults.
+/// Dirty-checked JSON persistence in UserDefaults: skips encoding and disk writes when unchanged.
 public final class ConfigStore: @unchecked Sendable {
     private let defaults: UserDefaults
     private let key: String
+    private let lock = NSLock()
+    private var lastSaved: AppConfig?
+    private var _writeCount = 0
 
     public init(defaults: UserDefaults = .standard, key: String = "config.v1") {
         self.defaults = defaults
         self.key = key
     }
 
+    public var writeCount: Int { lock.withLock { _writeCount } }
+
     public func load() -> AppConfig {
         guard let data = defaults.data(forKey: key),
               let config = try? JSONDecoder().decode(AppConfig.self, from: data)
         else { return AppConfig() }
+        lock.withLock { lastSaved = config }
         return config
     }
 
-    public func save(_ config: AppConfig) {
-        if let data = try? JSONEncoder().encode(config) {
-            defaults.set(data, forKey: key)
+    @discardableResult
+    public func save(_ config: AppConfig) -> Bool {
+        let shouldWrite = lock.withLock { lastSaved != config }
+        guard shouldWrite, let data = try? JSONEncoder().encode(config) else { return false }
+        defaults.set(data, forKey: key)
+        lock.withLock {
+            lastSaved = config
+            _writeCount += 1
         }
+        return true
     }
 }

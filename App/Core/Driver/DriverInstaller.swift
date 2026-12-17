@@ -10,11 +10,11 @@ public enum DriverInstaller {
     /// The same driver under its pre-1.0 name; the install and uninstall scripts remove it.
     public static let legacyInstalledURL = halFolder.appendingPathComponent("DiscordAudioFix.driver")
 
-    /// Contents/Library/Drivers/EasyVirtualAudio.driver inside the running app.
-    public static var embeddedURL: URL? {
+    /// Contents/Library/Drivers/EasyVirtualAudio.driver inside the running app (memoized once).
+    public static let embeddedURL: URL? = {
         let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/Drivers/EasyVirtualAudio.driver")
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
-    }
+    }()
 
     public static func buildID(ofDriverAt url: URL) -> String? {
         let plist = url.appendingPathComponent("Contents/Info.plist")
@@ -24,7 +24,7 @@ public enum DriverInstaller {
         return dict[DAF_INFO_BUILD_ID_KEY] as? String
     }
 
-    public static var embeddedBuildID: String? { embeddedURL.flatMap(buildID(ofDriverAt:)) }
+    public static let embeddedBuildID: String? = embeddedURL.flatMap(buildID(ofDriverAt:))
 
     /// True when either the current or the pre-1.0 bundle is installed, so "Uninstall…" also
     /// works on a Mac that only has the old DiscordAudioFix.driver.

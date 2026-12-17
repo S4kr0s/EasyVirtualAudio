@@ -11,10 +11,11 @@ enum AppInfo {
     static let updater = AppUpdater()
 
     static var about: AboutInfo {
-        AboutInfo(license: "GPL-3.0",
-                  repository: URL(string: "https://github.com/S4kr0s/EasyVirtualAudio")!,
-                  disclaimer: String(localized: "Not affiliated with Discord or Steinberg."),
-                  diagnosticsFields: { diagnosticsFields })
+        let repo = URL(string: "https://github.com/S4kr0s/EasyVirtualAudio") ?? URL(filePath: "/")
+        return AboutInfo(license: "GPL-3.0",
+                         repository: repo,
+                         disclaimer: String(localized: "Not affiliated with Discord or Steinberg."),
+                         diagnosticsFields: { diagnosticsFields })
     }
 
     static func showAbout() {

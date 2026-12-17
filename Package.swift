@@ -48,6 +48,14 @@ let package = Package(
             linkerSettings: [.linkedFramework("CoreAudio")]
         ),
         .target(
+            name: "DAFProbe",
+            dependencies: ["DAFEngine", "DAFShared"],
+            path: "Probe",
+            publicHeadersPath: "include",
+            cSettings: realtimeCFlags,
+            linkerSettings: [.linkedFramework("CoreAudio")]
+        ),
+        .target(
             name: "DAFCore",
             dependencies: ["DAFEngine", "DAFShared"],
             path: "App/Core",
@@ -68,12 +76,12 @@ let package = Package(
         ),
         .executableTarget(
             name: "EVAProbe",
-            dependencies: ["DAFCore"],
+            dependencies: ["DAFCore", "DAFProbe"],
             path: "Tools/eva-probe"
         ),
         .testTarget(
             name: "DAFTests",
-            dependencies: ["DAFCore", "DAFEngine", "DAFShared", .product(name: "EasyKit", package: "EasyKit")],
+            dependencies: ["DAFCore", "DAFEngine", "DAFProbe", "DAFShared", .product(name: "EasyKit", package: "EasyKit")],
             path: "Tests/DAFTests",
             swiftSettings: cltTestingSwiftFlags,
             linkerSettings: cltTestingLinkerFlags

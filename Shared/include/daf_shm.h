@@ -21,7 +21,7 @@ extern "C" {
 
 #define DAF_SHM_NAME "/daf.ring.v2" // max 31 characters on macOS
 #define DAF_SHM_MAGIC 0x44414652u   // 'DAFR'
-#define DAF_SHM_LAYOUT 1u
+#define DAF_SHM_LAYOUT 2u
 #define DAF_SHM_HEADER_BYTES 4096u
 
 typedef struct {

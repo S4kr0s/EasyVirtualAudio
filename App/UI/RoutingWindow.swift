@@ -30,7 +30,7 @@ struct RoutingWindow: View {
                 .font(.caption).foregroundStyle(EasyTokens.inkSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         } trailing: {
-            Button("Add mic", systemImage: "plus") { model.addMic() }
+            Button("Add mic", systemImage: "plus") { model.coordinator.addMic() }
                 .disabled(!model.state.driver.isUsable || model.state.mics.count >= DriverClient.maxSlots)
         }
         .padding(EasyTokens.space4)
@@ -52,7 +52,7 @@ struct RoutingWindow: View {
             ForEach(Array(names.enumerated()), id: \.offset) { input, name in
                 GridRow {
                     HStack(spacing: 6) {
-                        Meter(decibels: model.inputLevelDB(input))
+                        BarMeter(decibels: model.inputLevelDB(input))
                             .frame(width: 32)
                             // l10n: user data (channel name from the interface)
                             .accessibilityLabel(name)
@@ -95,7 +95,7 @@ private struct MicColumnHeader: View {
                     .frame(width: 120)
                     .onSubmit { commitName() }
                 Button {
-                    if mic.inUse { model.confirmRemoveSlot = mic.slot } else { model.removeMic(slot: mic.slot) }
+                    if mic.inUse { model.confirmRemoveSlot = mic.slot } else { model.coordinator.removeMic(slot: mic.slot) }
                 } label: {
                     Image(systemName: "minus.circle")
                 }
@@ -131,7 +131,7 @@ private struct MicColumnHeader: View {
         .confirmationDialog(
             String(localized: "\(mic.name) is in use"), isPresented: confirmRemove
         ) {
-            Button("Remove", role: .destructive) { model.removeMic(slot: mic.slot) }
+            Button("Remove", role: .destructive) { model.coordinator.removeMic(slot: mic.slot) }
         } message: {
             // l10n: String(localized:)
             Text(mic.clients.first.map { String(localized: "\(AppModel.appName(bundleID: $0)) is using this mic. It will lose its input.") }
@@ -144,7 +144,7 @@ private struct MicColumnHeader: View {
         if trimmed.isEmpty || trimmed == mic.name {
             model.nameDrafts[mic.slot] = nil
         } else {
-            model.renameMic(slot: mic.slot, to: trimmed)
+            model.coordinator.renameMic(slot: mic.slot, to: trimmed)
         }
     }
 
@@ -171,18 +171,18 @@ private struct RouteCellButton: View {
     }
 
     var body: some View {
-        let cell = model.state.routing.cell(input: input, slot: mic.slot)
-        let active = cell.map { $0.enabled && $0.gainDB > RoutingMatrix.minGainDB } ?? false
+        let activeCell = model.state.routing.cell(input: input, slot: mic.slot)
+            .flatMap { ($0.enabled && $0.gainDB > RoutingMatrix.minGainDB) ? $0 : nil }
         Button {
             editing.wrappedValue = true
         } label: {
             // l10n: numbers, formatPan: String(localized:)
-            Text(active ? "\(formatDB(cell!.gainDB)) · \(formatPan(cell!.pan))" : "—")
+            Text(activeCell.map { "\(formatDB($0.gainDB)) · \(formatPan($0.pan))" } ?? "—")
                 .font(.caption.monospacedDigit())
                 .frame(width: 150, height: 24)
                 .background(
                     RoundedRectangle(cornerRadius: 5)
-                        .fill(active ? EasyTokens.surfaceControl : EasyTokens.groove))
+                        .fill(activeCell != nil ? EasyTokens.surfaceControl : EasyTokens.groove))
         }
         .buttonStyle(.plain)
         .popover(isPresented: editing, arrowEdge: .bottom) {

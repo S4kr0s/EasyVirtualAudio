@@ -68,7 +68,7 @@ struct MenuPopoverView: View {
             // l10n: state.lastError from CaptureCoordinator: String(localized:)
             Text(message).font(.caption).foregroundStyle(EasyTokens.danger)
             Spacer()
-            Button("Dismiss error", systemImage: "xmark.circle.fill") { model.clearError() }
+            Button("Dismiss error", systemImage: "xmark.circle.fill") { model.coordinator.clearError() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.plain)
         }
@@ -78,7 +78,7 @@ struct MenuPopoverView: View {
         VStack(alignment: .leading, spacing: 6) {
             Picker("Interface", selection: Binding(
                 get: { model.state.source?.uid ?? "" },
-                set: { model.selectSource($0) }
+                set: { model.coordinator.setSource(uid: $0) }
             )) {
                 if model.state.source == nil {
                     Text("Choose…").tag("")
@@ -97,7 +97,7 @@ struct MenuPopoverView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 20, maximum: 28))], alignment: .leading, spacing: 6) {
                     ForEach(Array(names.enumerated()), id: \.offset) { index, name in
                         VStack(spacing: 3) {
-                            Meter(decibels: model.inputLevelDB(index), style: .segments)
+                            SegmentedMeter(decibels: model.inputLevelDB(index), peakDB: model.inputPeakHoldDB(index))
                                 // l10n: user data (channel name from the interface)
                                 .accessibilityLabel(name)
                             Text("\(index + 1)").font(.caption2).foregroundStyle(EasyTokens.inkSecondary)
@@ -120,7 +120,7 @@ struct MenuPopoverView: View {
             ForEach(model.state.mics) { mic in
                 MicRow(mic: mic)
             }
-            Button("Add mic", systemImage: "plus") { model.addMic() }
+            Button("Add mic", systemImage: "plus") { model.coordinator.addMic() }
                 .controlSize(.small)
                 .disabled(!model.state.driver.isUsable || model.state.mics.count >= DriverClient.maxSlots)
         }
@@ -149,9 +149,9 @@ private struct MicRow: View {
             }
             Spacer()
             VStack(spacing: 2) {
-                Meter(decibels: model.micLevelDB(slot: mic.slot, side: 0)).frame(width: 58)
+                BarMeter(decibels: model.micLevelDB(slot: mic.slot, side: 0)).frame(width: 58)
                     .accessibilityLabel("Left level")
-                Meter(decibels: model.micLevelDB(slot: mic.slot, side: 1)).frame(width: 58)
+                BarMeter(decibels: model.micLevelDB(slot: mic.slot, side: 1)).frame(width: 58)
                     .accessibilityLabel("Right level")
             }
             MonitorToggle(slot: mic.slot)

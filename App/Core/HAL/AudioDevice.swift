@@ -30,10 +30,11 @@ public struct AudioDevice: Hashable, Sendable, Identifiable {
     public static func channelCount(_ id: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Int {
         var addr = HAL.address(kAudioDevicePropertyStreamConfiguration, scope)
         var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &size) == noErr, size > 0 else { return 0 }
+        let minSize = UInt32(MemoryLayout<AudioBufferList>.size)
+        guard AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &size) == noErr, size >= minSize else { return 0 }
         let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 16)
         defer { raw.deallocate() }
-        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, raw) == noErr else { return 0 }
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, raw) == noErr, size >= minSize else { return 0 }
         let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
         return list.reduce(0) { $0 + Int($1.mNumberChannels) }
     }
@@ -66,8 +67,12 @@ public enum DeviceCatalog {
     }
 
     /// Devices that can feed the virtual mics: anything with inputs that isn't ours.
-    public static func sourceCandidates() -> [AudioDevice] {
-        devices().filter { $0.inputChannels > 0 && !$0.isOurs && $0.isAlive }
+    public static func sourceCandidates(in all: [AudioDevice]? = nil) -> [AudioDevice] {
+        (all ?? devices()).filter { $0.inputChannels > 0 && !$0.isOurs && $0.isAlive }
+    }
+
+    public static func outputCandidates(in all: [AudioDevice]? = nil) -> [AudioDevice] {
+        (all ?? devices()).filter { $0.outputChannels > 0 && !$0.isOurs && $0.isAlive }
     }
 
     /// The preferred default source: the device with the most inputs (the audio interface).

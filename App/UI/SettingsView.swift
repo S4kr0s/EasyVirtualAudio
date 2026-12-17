@@ -19,14 +19,14 @@ struct SettingsView: View {
                     }
                     Toggle("Keep capturing even when no app uses a virtual mic", isOn: Binding(
                         get: { model.state.config.alwaysOn },
-                        set: { model.setAlwaysOn($0) }))
+                        set: { model.coordinator.setAlwaysOn($0) }))
                     Toggle("Live meters while this window or the menu is open", isOn: Binding(
                         get: { model.state.config.liveMetersWhenIdle },
-                        set: { model.setLiveMeters($0) }))
+                        set: { model.coordinator.setLiveMetersWhenIdle($0) }))
                     if model.state.transport == .feeder {
                         Picker("Buffer size", selection: Binding(
                             get: { model.state.config.feederBufferFrames },
-                            set: { model.setFeederBuffer($0) }
+                            set: { model.coordinator.setFeederBufferFrames($0) }
                         )) {
                             ForEach(AppConfig.feederBufferChoices, id: \.self) { frames in
                                 Text("\(frames) frames (\(decimal(Double(frames) / 48.0)) ms)").tag(frames)
@@ -38,7 +38,7 @@ struct SettingsView: View {
                 DashboardCard(String(localized: "Monitoring"), systemImage: "headphones") {
                     Picker("Output", selection: Binding(
                         get: { model.state.config.monitorDeviceUID ?? "" },
-                        set: { model.setMonitorDevice(uid: $0.isEmpty ? nil : $0) }
+                        set: { model.coordinator.setMonitorDevice(uid: $0.isEmpty ? nil : $0) }
                     )) {
                         Text("System default (\(model.state.defaultOutputName ?? String(localized: "none")))").tag("")
                         ForEach(model.state.outputs) { device in
@@ -48,7 +48,7 @@ struct SettingsView: View {
                     if model.state.monitor.outputChannels > 2 {
                         Picker("Channels", selection: Binding(
                             get: { model.state.config.monitorChannelOffset },
-                            set: { model.setMonitorChannel($0) }
+                            set: { model.coordinator.setMonitorChannelOffset($0) }
                         )) {
                             ForEach(Array(stride(from: 0, to: model.state.monitor.outputChannels - 1, by: 2)), id: \.self) { first in
                                 Text("\(first + 1)–\(first + 2)").tag(first)
@@ -59,7 +59,7 @@ struct SettingsView: View {
                         Text("Volume")
                         Slider(value: Binding(
                             get: { model.state.config.monitorGainDB },
-                            set: { model.setMonitorGain(dB: $0) }
+                            set: { model.coordinator.setMonitorGain(dB: $0) }
                         ), in: -40...12)
                         // l10n: formatDB: number
                         Text(formatDB(model.state.config.monitorGainDB))
@@ -92,7 +92,7 @@ struct SettingsView: View {
                         Button(model.installing ? String(localized: "Working…") : installTitle) { model.installDriver() }
                             .disabled(model.installing || DriverInstaller.embeddedURL == nil)
                         Button("Uninstall…", role: .destructive) { model.confirmUninstall = true }
-                            .disabled(model.installing || !DriverInstaller.isInstalled)
+                            .disabled(model.installing || !model.state.driverInstalled)
                     }
                     .controlSize(.small)
                 }
