@@ -1,8 +1,5 @@
-// Contract shared by the driver (C++), the realtime engine (C) and the app (Swift).
-// The driver's bundle ID and the device UIDs keep their pre-1.0 "discordaudiofix" spelling on
-// purpose and must never change: apps store the selected input by device UID (Discord would lose
-// the user's mic), coreaudiod keys the driver's persisted config on the bundle ID, and the app
-// finds the plug-in by it. None of them is shown to users. Everything visible is EasyVirtualAudio.
+// Shared contract for driver (C++), engine (C), and app (Swift).
+// Keep pre-1.0 "discordaudiofix" IDs so existing apps keep their saved mic selection.
 #ifndef DAF_PROTOCOL_H
 #define DAF_PROTOCOL_H
 
@@ -13,11 +10,10 @@
 #define DAF_FEEDER_MODEL_UID "local.discordaudiofix.feeder"
 #define DAF_MANUFACTURER "EasyVirtualAudio"
 #define DAF_FEEDER_NAME "EasyVirtualAudio Feeder (internal)"
-// The driver has no user locale: this English name is only used for the first mic of a fresh
-// driver, and the app renames that mic to its localized default once (FirstMicLocalizer).
 #define DAF_DEFAULT_MIC_NAME_PREFIX "Virtual Mic "
+#define DAF_STORAGE_CONFIG_KEY "config"
+#define DAF_INFO_BUILD_ID_KEY "DAFBuildID"
 
-// Plist keys of the custom properties.
 #define DAF_KEY_SCHEMA "v"
 #define DAF_KEY_MICS "mics"
 #define DAF_KEY_SLOT "slot"
@@ -25,7 +21,7 @@
 #define DAF_KEY_PROTOCOL "protocol"
 #define DAF_KEY_VERSION "version"
 #define DAF_KEY_BUILD "build"
-#define DAF_KEY_TRANSPORT "transport" // "shm" or "feeder"
+#define DAF_KEY_TRANSPORT "transport"
 #define DAF_KEY_SHM_NAME "shmName"
 #define DAF_KEY_SHM_GENERATION "shmGeneration"
 #define DAF_TRANSPORT_SHM "shm"
@@ -40,30 +36,13 @@
 #define DAF_KEY_GAP_FRAMES "gapFrames"
 #define DAF_KEY_GAP_FRAMES_WHILE_FEEDING "gapFramesWhileFeeding"
 
-// Storage key used by the driver for the persisted config.
-#define DAF_STORAGE_CONFIG_KEY "config"
-
-// Info.plist key carrying a per-build identifier (driver and app).
-#define DAF_INFO_BUILD_ID_KEY "DAFBuildID"
-
 enum {
-    DAF_PROTOCOL_VERSION = 2, // 2: shared-memory transport
-    DAF_CONFIG_SCHEMA = 1,
-    DAF_MAX_SLOTS = 8,
-    DAF_MIC_CHANNELS = 2,
-    DAF_FEEDER_CHANNELS = 16, // DAF_MAX_SLOTS * DAF_MIC_CHANNELS
-    DAF_SAMPLE_RATE = 48000,
-    DAF_VRING_FRAMES = 16384, // power of two, ~341 ms at 48 kHz
-    DAF_ZERO_TIMESTAMP_PERIOD = 16384,
-    DAF_MAX_NAME_BYTES = 63,
+    DAF_PROTOCOL_VERSION = 2, DAF_CONFIG_SCHEMA = 1, DAF_MAX_SLOTS = 8,
+    DAF_MIC_CHANNELS = 2, DAF_FEEDER_CHANNELS = 16, DAF_SAMPLE_RATE = 48000,
+    DAF_VRING_FRAMES = 16384, DAF_ZERO_TIMESTAMP_PERIOD = 16384, DAF_MAX_NAME_BYTES = 63,
 };
-
-// Four-char codes as hex: Swift cannot import multi-character literals.
 enum {
-    DAF_PROP_CONFIG = 0x64616643,  // 'dafC' plist, read/write
-    DAF_PROP_VERSION = 0x64616656, // 'dafV' plist, read-only
-    DAF_PROP_STATUS = 0x64616653,  // 'dafS' plist, read-only
-    DAF_CLOCK_DOMAIN = 0x6461666B, // 'dafk'
+    DAF_PROP_CONFIG = 0x64616643, DAF_PROP_VERSION = 0x64616656,
+    DAF_PROP_STATUS = 0x64616653, DAF_CLOCK_DOMAIN = 0x6461666B,
 };
-
 #endif
