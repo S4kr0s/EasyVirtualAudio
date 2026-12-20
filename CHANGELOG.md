@@ -2,6 +2,12 @@
 
 All notable changes to EasyVirtualAudio. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.1.0]
+
+- **App icon.** Added the EasyApps duotone app icon (`AppIcon.icns`) to the app bundle.
+- **Performance & stability.** Reduced CPU, memory, startup and disk I/O overhead (50% smaller shared-memory ring buffer, `DAF_SHM_LAYOUT` 2), eliminated runtime crash hazards, and streamlined the codebase.
+- Updated `EasyKit` to 1.0.1 for lower idle CPU and deferred updater startup.
+
 ## [1.0.0]
 
 First public release, free and open source under the GPL-3.0.
