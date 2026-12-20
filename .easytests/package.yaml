@@ -1,0 +1,15 @@
+# trigger off until the Mac mini is free for triggered runs (decision 2 in the status report)
+id: easyvirtualaudio.package
+name: macOS package tests
+kind: unit
+targets: [mac]
+setup: []
+runner:
+  adapter: generic
+  cwd: .
+  command: swift test --disable-xctest --xunit-output easytests.xml
+  junit: easytests.xml
+shard: none
+budget:
+  tests: 20m
+  test: 1m # JUnit timing of parallel Swift Testing cases is the whole batch

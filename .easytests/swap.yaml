@@ -1,0 +1,10 @@
+# trigger off until the Mac mini is free for triggered runs (decision 2 in the status report)
+# Runs on a temporary HAL folder with EVA_SKIP_RESTART=1: no root, no coreaudiod restart.
+id: easyvirtualaudio.swap
+name: Driver replacement and rollback
+kind: e2e
+targets: [mac]
+setup: []
+runner: {adapter: generic, cwd: ., command: make swap-test}
+shard: none
+budget: {tests: 40m, test: 40m} # one command is one test

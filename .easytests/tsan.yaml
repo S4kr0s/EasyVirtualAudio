@@ -1,0 +1,13 @@
+# trigger off until the Mac mini is free for triggered runs (decision 2 in the status report)
+id: easyvirtualaudio.tsan
+name: Thread-sanitized audio tests
+kind: unit
+targets: [mac]
+setup: []
+runner:
+  adapter: generic
+  cwd: .
+  command: swift test --disable-xctest --sanitize=thread --xunit-output tsan.xml
+  junit: tsan.xml
+shard: none
+budget: {tests: 40m, test: 10m} # JUnit timing of parallel Swift Testing cases is the whole batch; first run: 5 min, contended
