@@ -24,7 +24,9 @@ if [ "\$1" = api ]; then
 fi
 echo "\$@" >> "$T/gh-calls"
 SHIM
-chmod +x "$T/bin/gh"; unset SPARKLE_PRIVATE_KEY SPARKLE_PUBLIC_KEY
+# Nothing here may reach Apple: a refusal check that stops refusing must not start a notarization.
+printf '#!/bin/sh\n[ "$1" = notarytool ] && { echo "release-test: notarytool is blocked" >&2; exit 1; }\nexec /usr/bin/xcrun "$@"\n' > "$T/bin/xcrun"
+chmod +x "$T/bin/gh" "$T/bin/xcrun"; unset SPARKLE_PRIVATE_KEY SPARKLE_PUBLIC_KEY
 export RELEASE_DIR="$REL" SPARKLE_PUBLIC_KEY_FILE="$T/public_ed_key" PATH="$T/bin:$PATH" SPARKLE_PUBLIC_KEY="$(cat "$T/public_ed_key")"
 rehearse() { bash "$BUILD_SH" --release --unsigned-pkg --skip-notarize --tag "v$VERSION"; }
 

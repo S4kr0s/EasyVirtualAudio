@@ -13,7 +13,7 @@ This repo's tests run on EasyTests, the home LAN's test runner (`etest`; `etest 
   - `easyvirtualaudio.tsan`: the same tests under ThreadSanitizer
   - `easyvirtualaudio.driver`: `make driver-test`, the built HAL plug-in loaded in-process with a fake host
   - `easyvirtualaudio.swap`: `make swap-test`, driver replacement and rollback on a temporary HAL folder (no install, no coreaudiod restart)
-  - `easyvirtualaudio.release`: `make release-test`, the release rehearsal (needs the Developer ID identity)
+  - `easyvirtualaudio.release`: `make release-test`, the release rehearsal (Developer ID signing, so pinned to the Mac mini; publishes nothing)
 - `etest run <suite> --wait` from your checkout runs it on the right device against your working tree (uncommitted changes included) and prints the verdict. Prefer it to running the suite by hand.
 - Exit codes: 0 pass · 1 test failure (yours to fix) · 2 infra (a device or tool problem, not your code: report it, don't change tests for it) · 3 still running after the wait (`etest wait <run>` picks it up again) · 4 over budget · 5 cancelled.
 - After a failure: `etest log <run> [test]`, fix, then `etest rerun <run> --failed --wait`. `etest history <suite> [test]` shows whether a test is flaky or was already failing on main.
